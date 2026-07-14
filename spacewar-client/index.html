@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Spacewar</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{background:#000;color:#fff;font-family:'Courier New',monospace;overflow:hidden;user-select:none}
+    #cvs{display:block;position:fixed;inset:0}
+
+    .overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#000;gap:20px;z-index:10;padding:20px}
+    .overlay.hidden{display:none!important}
+
+    h1{font-size:52px;color:#f0f;text-shadow:0 0 30px #f0f;letter-spacing:6px}
+    h2{font-size:26px;color:#0ff;text-shadow:0 0 16px #0ff;letter-spacing:3px}
+
+    /* sign-in */
+    #signin-box{display:flex;flex-direction:column;gap:12px;align-items:center;width:340px}
+    input[type=text]{background:#0a0a0a;border:2px solid #333;color:#fff;font-family:inherit;font-size:15px;padding:11px 16px;width:100%;outline:none;letter-spacing:.06em}
+    input[type=text]:focus{border-color:#0ff}
+    #conn-status{color:#444;font-size:12px}
+
+    /* buttons */
+    button{padding:11px 38px;background:transparent;border:2px solid currentColor;font:bold 15px 'Courier New',monospace;cursor:pointer;letter-spacing:2px;color:inherit;transition:all .18s}
+    button:hover{background:currentColor;color:#000;box-shadow:0 0 18px currentColor}
+
+    /* ship select */
+    #ship-select{display:flex;gap:18px;flex-wrap:wrap;justify-content:center}
+    .ship-card{
+      width:186px;border:2px solid #333;padding:16px 12px;cursor:pointer;
+      display:flex;flex-direction:column;gap:9px;align-items:center;
+      transition:all .18s;color:#555;
+    }
+    .ship-card:hover{box-shadow:0 0 20px currentColor;transform:translateY(-4px);border-color:currentColor}
+    .ship-card .sname{font-size:17px;font-weight:bold;letter-spacing:3px}
+    .ship-card .ability{font-size:10px;color:#666;line-height:1.6;text-align:center}
+    .ship-card:hover .ability{color:#999}
+    .ship-card strong{color:inherit}
+    .stat-row{width:100%}
+    .stat-row .slabel{font-size:10px;color:#444;display:flex;justify-content:space-between;margin-bottom:3px}
+    .ship-card:hover .slabel{color:#777}
+    .stat-row .sbg{background:#111;height:5px}
+    .stat-row .sfill{height:5px;background:#333}
+    .ship-card:hover .sfill{transition:background .18s}
+
+    /* kill feed */
+    #killfeed{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:8;text-align:center;pointer-events:none;min-width:300px}
+    .kf-entry{font-size:.88rem;padding:5px 16px;animation:kffade 3.2s forwards;background:rgba(0,0,0,.6);border-radius:3px;margin-bottom:4px;display:inline-block}
+    @keyframes kffade{0%{opacity:1;transform:translateY(0)}80%{opacity:1}100%{opacity:0;transform:translateY(-8px)}}
+
+    /* win banner */
+    #win-banner{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:20;pointer-events:none;background:rgba(0,0,0,.6)}
+    #win-banner.hidden{display:none!important}
+    .wb-name{font-size:3.5rem;font-weight:bold;letter-spacing:.22em;text-shadow:0 0 60px currentColor;margin-bottom:8px}
+    .wb-wins{font-size:1rem;color:#888;letter-spacing:.15em;margin-bottom:16px}
+    .wb-count{font-size:2.5rem;color:#fff;text-shadow:0 0 20px #fff8}
+    .wb-label{font-size:.82rem;color:#555;margin-top:4px;letter-spacing:.1em}
+  </style>
+</head>
+<body>
+
+<!-- Game canvas (always in DOM, drawn over by overlays) -->
+<canvas id="cvs"></canvas>
+
+<!-- Sign-in -->
+<div id="ov-signin" class="overlay">
+  <h1>SPACEWAR</h1>
+  <div id="signin-box">
+    <input type="text" id="inp-name" placeholder="Enter pilot name" maxlength="20" autocomplete="off" spellcheck="false">
+    <button id="btn-join" style="color:#0ff">ENTER BATTLE</button>
+    <span id="conn-status">Connecting…</span>
+  </div>
+</div>
+
+<!-- Ship select — same structure as single-player, static HTML -->
+<div id="ov-select" class="overlay hidden">
+  <h2 id="sel-title">CHOOSE YOUR SHIP</h2>
+  <div id="ship-select">
+
+    <div class="ship-card" id="card-spider" data-ship="spider">
+      <div class="sname">SPIDER</div>
+      <canvas id="pv-spider" width="100" height="76"></canvas>
+      <div class="stat-row"><div class="slabel"><span>SPEED</span><span>7</span></div><div class="sbg"><div class="sfill" id="sf-spider-spd" style="width:70%"></div></div></div>
+      <div class="stat-row"><div class="slabel"><span>HEALTH</span><span>5</span></div><div class="sbg"><div class="sfill" id="sf-spider-hp" style="width:50%"></div></div></div>
+      <div class="stat-row"><div class="slabel"><span>FIREPOWER</span><span>9</span></div><div class="sbg"><div class="sfill" id="sf-spider-dmg" style="width:90%"></div></div></div>
+      <div class="ability"><strong>GUN:</strong> Machine gun &nbsp;·&nbsp; <strong>SPECIAL:</strong> Homing missiles</div>
+    </div>
+
+    <div class="ship-card" id="card-titan" data-ship="titan">
+      <div class="sname">TITAN</div>
+      <canvas id="pv-titan" width="100" height="76"></canvas>
+      <div class="stat-row"><div class="slabel"><span>SPEED</span><span>4</span></div><div class="sbg"><div class="sfill" id="sf-titan-spd" style="width:40%"></div></div></div>
+      <div class="stat-row"><div class="slabel"><span>HEALTH</span><span>10</span></div><div class="sbg"><div class="sfill" id="sf-titan-hp" style="width:100%"></div></div></div>
+      <div class="stat-row"><div class="slabel"><span>FIREPOWER</span><span>7</span></div><div class="sbg"><div class="sfill" id="sf-titan-dmg" style="width:70%"></div></div></div>
+      <div class="ability"><strong>GUN:</strong> Double gun &nbsp;·&nbsp; <strong>SPECIAL:</strong> Shield 2s</div>
+    </div>
+
+    <div class="ship-card" id="card-tesla" data-ship="tesla">
+      <div class="sname">TESLA</div>
+      <canvas id="pv-tesla" width="100" height="76"></canvas>
+      <div class="stat-row"><div class="slabel"><span>SPEED</span><span>9</span></div><div class="sbg"><div class="sfill" id="sf-tesla-spd" style="width:90%"></div></div></div>
+      <div class="stat-row"><div class="slabel"><span>HEALTH</span><span>5</span></div><div class="sbg"><div class="sfill" id="sf-tesla-hp" style="width:50%"></div></div></div>
+      <div class="stat-row"><div class="slabel"><span>FIREPOWER</span><span>7</span></div><div class="sbg"><div class="sfill" id="sf-tesla-dmg" style="width:70%"></div></div></div>
+      <div class="ability"><strong>GUN:</strong> Electric (paralyze) &nbsp;·&nbsp; <strong>SPECIAL:</strong> Arc</div>
+    </div>
+
+    <div class="ship-card" id="card-hydra" data-ship="hydra">
+      <div class="sname">HYDRA</div>
+      <canvas id="pv-hydra" width="100" height="76"></canvas>
+      <div class="stat-row"><div class="slabel"><span>SPEED</span><span>2</span></div><div class="sbg"><div class="sfill" id="sf-hydra-spd" style="width:20%"></div></div></div>
+      <div class="stat-row"><div class="slabel"><span>HEALTH</span><span>10</span></div><div class="sbg"><div class="sfill" id="sf-hydra-hp" style="width:100%"></div></div></div>
+      <div class="stat-row"><div class="slabel"><span>FIREPOWER</span><span>8</span></div><div class="sbg"><div class="sfill" id="sf-hydra-dmg" style="width:80%"></div></div></div>
+      <div class="ability"><strong>GUN:</strong> Splitter &nbsp;·&nbsp; <strong>SPECIAL:</strong> Charge &amp; detonate</div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Kill feed -->
+<div id="killfeed"></div>
+
+<!-- Win banner -->
+<div id="win-banner" class="hidden">
+  <div class="wb-name" id="wb-name">PILOT</div>
+  <div class="wb-wins">WINS THE MATCH</div>
+  <div class="wb-count" id="wb-count">5</div>
+  <div class="wb-label">NEXT MATCH STARTING IN</div>
+</div>
+
+<script src="src/net.js"></script>
+<script src="src/input.js"></script>
+<script src="src/render.js"></script>
+<script src="src/ui.js"></script>
+<script src="src/game.js"></script>
+</body>
+</html>
